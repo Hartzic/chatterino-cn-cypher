@@ -123,11 +123,6 @@ Each byte of `IV + C1 + C2 + …` becomes the character `U+4E00 + byte`, so `00`
 
 The plugin replaces the message **on your screen only**. What Twitch sends and stores stays encrypted.
 
-## Contribuiton
-Feel free to contribute!
-
-Any form of feedback or improvements are welcome
-
 ## AI Disclosure
 This project was made 99% by Claude because I cant code in lua
 > The only thing Claude wrote in the README.md was the technical explanation
