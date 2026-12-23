@@ -53,6 +53,76 @@ delete the old Version and install the new one
 | `/debug` | lists various debug commands for testing purpose |
 | `/enccheck` | Shows a 6-character code for the password this channel writes with, without showing the password itself. It shows wether decryption is on in this channel |
 
+## How the cypher works
+
+cn-cypher uses **AES-128 in CBC mode** with **PKCS7 padding**, keyed by a hash of your password.
+
+```text
+password ──BLAKE2b-256──> first 16 bytes = key
+
+message ──padding──> AES-128-CBC(key, IV) ──> ciphertext
+
+IV + ciphertext ──> each byte b becomes the character U+4E00 + b
+```
+
+### Encryption
+
+**1. Key**
+
+```text
+key = BLAKE2b-256(password)[0..15]
+```
+
+**2. IV (16 bytes)**
+
+A new starting value for every message, so the same text never looks the same twice.
+
+```text
+seed = counter, random number, a memory address, last chat message's ID and time
+IV   = BLAKE2b-256(key + seed + message)[0..15]
+```
+
+**3. Padding**
+
+If `n` bytes are needed to reach a multiple of 16, `n` bytes of value `n` are added. A message that is already a multiple of 16 gets a full extra block.
+
+```text
+"hello" → 68 65 6c 6c 6f 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b 0b
+```
+
+**4. CBC chaining**
+
+`P` is a plain block and `C` an encrypted one:
+
+```text
+C0 = IV
+Ci = AES_encrypt(key, Pi XOR C(i-1))
+```
+
+**5. Inside AES**
+
+The key is expanded into 11 round keys, and each 16-byte block is treated as a 4×4 grid.
+
+| Step | What it does |
+| --- | --- |
+| Start | XOR with round key 0 |
+| Rounds 1–9 | **SubBytes** (swap each byte using a fixed table), **ShiftRows** (rotate the rows), **MixColumns** (mix the 4 bytes of each column), then XOR with the round key |
+| Round 10 | The same without MixColumns |
+
+**6. Encoding**
+
+Each byte of `IV + C1 + C2 + …` becomes the character `U+4E00 + byte`, so `00` is `一`. This is why encrypted messages look like Chinese text.
+
+### Decryption
+
+1. **Filter:** spaces and Twitch's invisible anti-duplicate character are removed. The rest must be only characters from U+4E00 to U+4EFF, at least 32 of them and a multiple of 16.
+2. **Decode:** subtract `0x4E00` from each character. The first 16 bytes are the IV.
+3. **Reverse CBC:** `Pi = AES_decrypt(key, Ci) XOR C(i-1)`. AES decryption runs the steps backwards using their inverses.
+4. **Check the key:** the last block is decrypted first. Its padding must be valid, otherwise the next saved password is tried.
+5. **Check the text:** after removing the padding, the result must be valid UTF-8.
+
+The plugin replaces the message **on your screen only**. What Twitch sends and stores stays encrypted.
+
 ## Contribuiton
 Feel free to contribute!
 
@@ -60,3 +130,4 @@ Any form of feedback or improvements are welcome
 
 ## AI Disclosure
 This project was made 99% by Claude because I cant code in lua
+> The only thing Claude wrote in the README.md was the technical explanation
