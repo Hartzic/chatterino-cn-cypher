@@ -1,4 +1,4 @@
-# chatterino-🇨🇳-cipher
+# chatterino-🇨🇳-cypher
 A universal [Chatterino](https://github.com/chatterino/chatterino2) plugin that allows users to send and read AES-128-CBC encrypted chat messages
 
 > [!CAUTION]
