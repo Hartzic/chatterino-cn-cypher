@@ -1,0 +1,10 @@
+{
+  "name": "🇨🇳-cypher",
+  "description": "Send and read AES-128-CBC encrypted messages (Bajerino backwards compatible).",
+  "authors": ["Hartzic, Claude"],
+  "homepage": "https://github.com/Hartzic/chatterino-cn-cypher",
+  "tags": ["encryption"],
+  "version": "1.0.0",
+  "license": "MIT",
+  "permissions": [{ "type": "FilesystemRead" }, { "type": "FilesystemWrite" }]
+}
