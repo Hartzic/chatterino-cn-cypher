@@ -1,0 +1,52 @@
+# chatterino-🇨🇳-cipher
+A universal [Chatterino](https://github.com/chatterino/chatterino2) plugin that allows users to send and read AES-128-CBC encrypted chat messages
+
+> [!CAUTION]
+> Use at your own risk:
+>
+> Writing encrypted in big streamer chats might result into a timeout or chat ban
+> (if mods only see chinese gibberish)
+>
+> **You are responsible for your own actions!**
+
+## Features
+- encrypt and decrypt chat messages
+- set global and local password
+- password history
+- change highlight color of decrypted messages who mention you
+- split messages in multiple parts which exceed Chatterino's & Twitch's message limit
+
+## Installation
+unzip `cn-cyper.zip`into Chatterino's `Plugins` folder
+
+> you can easily find the Plugins folder by going into Chatterino's settings → Plugins → <ins>the Plugins directory</ins>
+
+In Chatterino's settings → go to Plugins → Enable plugins → enable `🇨🇳-cypher`
+
+## Nightly version
+still in development and testing
+
+it could be possible to get more features via [Chatterino Nightly](https://github.com/chatterino/chatterino2#nightly-build)
+
+## Updating
+> Backup the data folder if you want to keep passwords
+
+delete the old Version and install the new one
+
+## Commands
+| Command  | Usage |
+| ---| --- |
+| `/help cn-cypher` | Shows all commands in chatterino |
+| `/e <message>` | Sends an encrypted message and turns decryption on |
+| `/decrypt on/off` | Show or hide decrypted messages in this channel |
+| `/decrypt limit <1-100000>` | Sets how many of the newest messages are decrypted (default 1000) High values could cause slowdowns |
+| `/pw <password>` | Changes your main (global) password |
+| `/pwc <password>` | Changes your local (chat) password |
+| `/pwc-remove` | Removes the local (chat) password and uses the main (global) password instead |
+| `/pw-generate` | Shows a new random generated password (only to you). It is not used until you set it with `/pw <password>` - you can change the length with `/pw-generate <8-64>` (default value: `20`) or add random symbols `/pw-generate <8-64> symbols` |
+| `/split on/off` | Splits `/e` encrypted messages in multiple parts if the chatterino/twitch limit is exceeded |
+| `/split <message>` | Splits unencrypted messages in multiple parts if the chatterino/twitch limit is exceeded |
+| `/split max <1-12>` | Sets a part limit (default value: `4`) |
+| `/highlight-color <#RRGGBBAA>` | Sets the message highlight color on decrypted messages that mention you |
+| `/debug` | lists various debug commands for testing purpose |
+| `/enccheck` | Shows a 6-character code for the password this channel writes with, without showing the password itself. It shows wether decryption is on in this channel |
