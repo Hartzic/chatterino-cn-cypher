@@ -17,6 +17,8 @@ A universal [Chatterino](https://github.com/chatterino/chatterino2) plugin that 
 - split messages in multiple parts which exceed Chatterino's & Twitch's message limit
 
 ## Installation
+download latest `cn_cypher.zip` from Releases
+
 unzip `cn-cyper.zip`into Chatterino's `Plugins` folder
 
 > you can easily find the Plugins folder by going into Chatterino's settings → Plugins → <ins>the Plugins directory</ins>
@@ -50,3 +52,11 @@ delete the old Version and install the new one
 | `/highlight-color <#RRGGBBAA>` | Sets the message highlight color on decrypted messages that mention you |
 | `/debug` | lists various debug commands for testing purpose |
 | `/enccheck` | Shows a 6-character code for the password this channel writes with, without showing the password itself. It shows wether decryption is on in this channel |
+
+## Contribuiton
+Feel free to contribute!
+
+Any form of feedback or improvements are welcome
+
+## AI Disclosure
+This project was made 99% by Claude because I cant code in lua
