@@ -9,7 +9,7 @@ A universal [Chatterino](https://github.com/chatterino/chatterino2) plugin that 
 >
 > **You are responsible for your own actions!**
 
-## Features
+## Main Features
 - encrypt and decrypt chat messages
 - set global and local password
 - password history
@@ -19,16 +19,37 @@ A universal [Chatterino](https://github.com/chatterino/chatterino2) plugin that 
 ## Installation
 download latest `cn_cypher.zip` from Releases
 
-unzip `cn-cyper.zip`into Chatterino's `Plugins` folder
+unzip `cn-cyper.zip` into Chatterino's `Plugins` folder
 
 > you can easily find the Plugins folder by going into Chatterino's settings → Plugins → <ins>the Plugins directory</ins>
 
 In Chatterino's settings → go to Plugins → Enable plugins → enable `🇨🇳-cypher`
 
-## Nightly version
-still in development and testing
+## Nightly version (reccomended)
+>[!IMPORTANT]
+> Requires [Chatterino Nightly](https://github.com/chatterino/chatterino2#nightly-build) or a fork based on it 
 
-it could be possible to get more features via [Chatterino Nightly](https://github.com/chatterino/chatterino2#nightly-build)
+Download the latest `cn-cypher-nightly` [here](https://github.com/Hartzic/chatterino-cn-cypher/releases/tag/v1.1.0-Nightly) and install it
+
+### Additional Features:
+
+- Emotes: 7TV, BetterTTV, FrankerFaceZ and Twitch, including sub emotes
+- Badges: kept on decrypted messages
+- Speed: new messages decrypt as soon as they arrive
+- Link previews: click 🛈 to show one, or switch to hover mode
+- Right-click menu additions
+- Various bugfixes and performance improvements
+
+### Nightly Commands:
+
+| Command | Usage |
+| --- | --- |
+| `/preview mode click/hover` | Choose how link preview images are shown |
+| `/preview size <size>/<number>` | Set the image preview size of click-preview-mode |
+| `/emote-channel add <streamer>` | Use that streamer's sub emotes in every chat |
+| `/emote-channel remove <streamer>` | Remove that streamer's sub emotes in every chat |
+| `/emote-channel list` | Show the added streamers |
+
 
 ## Updating
 > Backup the data folder if you want to keep passwords
@@ -36,8 +57,8 @@ it could be possible to get more features via [Chatterino Nightly](https://githu
 delete the old Version and install the new one
 
 ## Commands
-| Command  | Usage |
-| ---| --- |
+| Command | Usage |
+| --- | --- |
 | `/help cn-cypher` | Shows all commands in chatterino |
 | `/e <message>` | Sends an encrypted message and turns decryption on |
 | `/decrypt on/off` | Show or hide decrypted messages in this channel |
