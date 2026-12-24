@@ -29,7 +29,7 @@ In Chatterino's settings → go to Plugins → Enable plugins → enable `🇨�
 >[!IMPORTANT]
 > Requires [Chatterino Nightly](https://github.com/chatterino/chatterino2#nightly-build) or a fork based on it 
 
-Download the latest `cn-cypher-nightly` [here](https://github.com/Hartzic/chatterino-cn-cypher/releases/tag/v1.1.0-Nightly) and install it
+Download the latest `cn-cypher-nightly` [here](https://github.com/Hartzic/chatterino-cn-cypher/releases/tag/v1.1.1-Nightly) and install it
 
 ### Additional Features:
 
