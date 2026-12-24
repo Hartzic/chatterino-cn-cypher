@@ -1,14 +1,16 @@
 -- What each command does and says.
 local crypto = require("crypto")
+local notice = require("notice")
 local storage = require("storage")
 local reader = require("reader")
+local previews = require("previews")
 local sender = require("sender")
 local generator = require("generator")
 
 local M = {}
 
 local function say(ctx, text)
-    ctx.channel:add_system_message("Cypher: " .. text)
+    notice(ctx.channel, text)
 end
 
 local function sayNoPassword(ctx)
@@ -41,7 +43,7 @@ end
 local function send(ctx)
     local plain = rest(ctx)
     if plain == "" then
-        ctx.channel:add_system_message("usage: /e <message>")
+        notice(ctx.channel, "usage: /e <message>")
         return
     end
     local key = storage.writingKey(channelName(ctx))
@@ -54,28 +56,30 @@ local function send(ctx)
         say(ctx, "message too long (" .. #plain .. "/" .. sender.MAX_BYTES .. " bytes). Use /split on - to send it in parts")
         return
     end
+    local text, problem
     if long then
-        local problem = sender.sendLong(ctx.channel, plain, key)
-        if problem then
+        text, problem = sender.sendLong(ctx.channel, plain, key)
+        if not text then
             say(ctx, problem)
             return
         end
     else
-        sender.send(ctx.channel, plain, key)
+        text = sender.encrypt(ctx.channel, plain, key)
     end
     reader.watch(ctx.channel)
+    return text
 end
 
 -- /split <message>: a normal, unencrypted message, in parts if it is too long
 local function sendPlain(ctx, text)
     if #text <= sender.TWITCH_MAX then
-        ctx.channel:send_message(text)
-        return
+        return text
     end
-    local problem = sender.sendLong(ctx.channel, text)
-    if problem then
+    local first, problem = sender.sendLong(ctx.channel, text)
+    if not first then
         say(ctx, problem)
     end
+    return first
 end
 
 local function setMaxParts(ctx, value)
@@ -86,7 +90,7 @@ local function setMaxParts(ctx, value)
         return
     end
     sender.maxParts = n
-    local saved = storage.writeSetting("split-max.txt", n)
+    local saved = storage.writeSetting("split-max", n)
     say(ctx, "long messages are now split into up to " .. n .. " parts" .. notSaved(saved))
 end
 
@@ -101,10 +105,10 @@ local function setSplit(ctx)
             or "splitting long messages is off. Turn it on with /split on")
     elseif text == "on" or text == "off" then
         sender.splitting = text == "on"
-        local saved = storage.writeSetting("split.txt", text)
+        local saved = storage.writeSetting("split", text)
         say(ctx, "splitting long messages is now " .. text .. notSaved(saved))
     else
-        sendPlain(ctx, text)
+        return sendPlain(ctx, text)
     end
 end
 
@@ -130,7 +134,7 @@ local function setLimit(ctx)
         return
     end
     reader.setLimit(n)
-    if storage.writeSetting("limit.txt", n) then
+    if storage.writeSetting("limit", n) then
         say(ctx, "now decrypting the newest " .. n .. " messages in each channel")
     else
         say(ctx, "limit set to " .. n .. ", but it could not be saved")
@@ -161,7 +165,7 @@ local function setHighlightColor(ctx)
         return
     end
     reader.highlightColor = value
-    local saved = storage.writeSetting("highlight-rgba.txt", value)
+    local saved = storage.writeSetting("highlight-rgba", value)
     say(ctx, "highlight color set to " .. value .. notSaved(saved, " (not saved)")
         .. ". To recolor messages already shown, use /decrypt off and then /decrypt on")
 end
@@ -272,7 +276,7 @@ local function generatePassword(ctx)
     end
     local salt = { storage.writingKey(channelName(ctx)) or "" }
     for _, msg in ipairs(ctx.channel:message_snapshot(50)) do
-        salt[#salt + 1] = msg.id .. tostring(msg.server_received_time)
+        salt[#salt + 1] = msg.id .. tostring(msg.timestamp or msg.server_received_time)
     end
     say(ctx, "password generated: " .. generator.generate(table.concat(salt), length, symbols))
     say(ctx, "it is not used yet. Send it to your friends privately, then type /pw <password>")
@@ -285,6 +289,7 @@ local function debugStatus(ctx)
     say(ctx, "version " .. M.VERSION .. ", password " .. (key and ("set, code " .. storage.passwordCode(key)) or "not set"))
     say(ctx, "decryption here is " .. (reader.isWatched(channelName(ctx)) and "on" or "off")
         .. ". Watched channels: " .. (#names > 0 and table.concat(names, ", ") or "none"))
+    say(ctx, "last link preview problem: " .. (previews.failure or "none"))
     say(ctx, "checks run: " .. reader.checks .. ", last error: " .. (reader.lastError or "none"))
 end
 
@@ -350,7 +355,7 @@ local function debugList(ctx)
     local rows = {}
     for _, msg in ipairs(ctx.channel:message_snapshot(reader.recentCount())) do
         if msg.login_name ~= "" then
-            local text = msg.message_text
+            local text = msg.message_text:gsub("^🔒 ", "") -- the plugin's own lock
             local start = text:sub(1, (utf8.offset(text, 7) or #text + 1) - 1)
             local first = text:byte(1)
             local kind = (first == 0xE4 or first == 0xE5) and "ENCRYPTED" or "readable"
@@ -400,7 +405,7 @@ end
 local function listCommands(channel, name)
     for _, command in ipairs(COMMANDS) do
         if command[4] and (not name or command[1] == name) then
-            channel:add_system_message(usageOf(command) .. " - " .. command[4])
+            notice(channel, usageOf(command) .. " - " .. command[4])
         end
     end
 end
@@ -452,7 +457,7 @@ local function dispatcher(name, handlers)
         for i = 3, #ctx.words do
             words[#words + 1] = ctx.words[i]
         end
-        handler({ words = words, channel = ctx.channel })
+        return handler({ words = words, channel = ctx.channel })
     end
 end
 
@@ -460,7 +465,7 @@ end
 local function fresh(handler)
     return function(ctx)
         storage.forget()
-        handler(ctx)
+        return handler(ctx) -- text that Chatterino is to send
     end
 end
 

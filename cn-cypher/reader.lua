@@ -1,6 +1,9 @@
 -- Reading: finds encrypted messages in watched channels and swaps in readable ones.
 local crypto = require("crypto")
+local notice = require("notice")
 local storage = require("storage")
+local previews = require("previews")
+local mentions = require("mentions")
 
 local M = {}
 
@@ -26,6 +29,7 @@ local cache, cacheSize = {}, 0 -- encrypted text -> plain text or false
 local deepDone = {} -- channel name -> true once everything up to the limit was tried
 local originals = {} -- channel name -> { byId = {id -> encrypted message}, ids = {} }
 local decrypted, failed = M.decrypted, M.failed
+local shownVersion = {} -- channel name -> the version its messages were built with
 
 -- how many of the newest messages are looked at each time
 function M.recentCount()
@@ -40,7 +44,8 @@ function M.encryptedText(msg)
     if not raw:find("[\228\229]") then
         return nil -- most messages: nothing to clean up
     end
-    local text = raw:gsub("\243\160\128\128", ""):gsub(ASCII_SPACE, "")
+    -- a reply can start with "@name", depending on a Chatterino setting
+    local text = raw:gsub("^@[%w_]+ +", ""):gsub("\243\160\128\128", ""):gsub(ASCII_SPACE, "")
     local first = text:byte(1)
     if first == 0xE4 or first == 0xE5 then
         return text
@@ -102,7 +107,22 @@ local function linkTarget(word)
     return nil
 end
 
--- the text as elements, with each web address in its own clickable one
+-- what of the text has a preview or a name color right now
+local function extras(plain)
+    local found = {}
+    for word in plain:gmatch("[^ \t\r\n]+") do
+        local url = linkTarget(word)
+        local name = not url and mentions.split(word)
+        if url and previews.get(url) then
+            found[#found + 1] = url
+        elseif name then
+            found[#found + 1] = "@" .. name .. "=" .. (mentions.color(name) or "")
+        end
+    end
+    return table.concat(found, " ")
+end
+
+-- the text as elements, with web addresses and @names in their own ones
 local function textElements(plain)
     local elements, words = {}, {}
     local function flush()
@@ -113,13 +133,31 @@ local function textElements(plain)
     end
     for word in plain:gmatch("[^ \t\r\n]+") do
         local url = linkTarget(word)
-        if url then
+        local name, tail
+        if not url then
+            name, tail = mentions.split(word)
+        end
+        if name then
+            flush()
+            elements[#elements + 1] = {
+                type = "mention",
+                display_name = "@" .. name, -- clicking opens the user card
+                login_name = name:lower(),
+                fallback_color = "text",
+                user_color = mentions.color(name) or "text",
+                trailing_space = tail == "",
+            }
+            if tail ~= "" then
+                elements[#elements + 1] = { type = "text", text = tail, color = "text" }
+            end
+        elseif url then
             flush()
             elements[#elements + 1] = {
                 type = "text",
                 text = word,
                 color = "link",
                 link = { type = c2.LinkType.Url, value = url },
+                preview = previews.get(url),
             }
         else
             words[#words + 1] = word
@@ -129,9 +167,93 @@ local function textElements(plain)
     return elements
 end
 
+-- The quoted text of a reply, decrypted, or nil if it is not encrypted or no
+-- password fits. It can start with "@name".
+local function quoted(element, list)
+    local words = element.type == "single-line-text" and element.words
+    if not words then
+        return nil
+    end
+    local mention, rest = {}, {}
+    for index = 1, #words do
+        local word = words[index]
+        if #rest == 0 and word:sub(1, 1) == "@" then
+            mention[#mention + 1] = word
+        else
+            rest[#rest + 1] = word
+        end
+    end
+    local text = M.encryptedText({ message_text = table.concat(rest) })
+    local plain = text and M.decodeAny(text, list)
+    if not plain then
+        return nil
+    end
+    if plain:sub(1, #MARK) == MARK then
+        plain = plain:sub(#MARK + 1)
+    end
+    mention[#mention + 1] = MARK .. plain
+    local copy = {
+        type = "single-line-text",
+        text = table.concat(mention, " "),
+        flags = element.flags,
+        color = element.color,
+        style = element.style,
+    }
+    local link = element.link
+    if link and link.value ~= "" then
+        copy.link = { type = c2.LinkType.JumpToMessage, value = link.value }
+    end
+    return copy
+end
+
+-- one part of the "Replying to" line as a table: stable plugins can't copy
+-- elements, only make new ones
+local function rebuilt(element)
+    if element.type == "reply-curve" then
+        return { type = "reply-curve" }
+    end
+    if element.type ~= "text" and element.type ~= "single-line-text" then
+        return nil
+    end
+    local words = {} -- the list from Chatterino is not a real Lua table
+    for index = 1, #element.words do
+        words[index] = element.words[index]
+    end
+    local copy = {
+        type = element.type,
+        text = table.concat(words, " "),
+        flags = element.flags,
+        color = element.color,
+        style = element.style,
+    }
+    local link = element.link
+    if link and link.value ~= "" then
+        local kind = link.type == c2.LinkType.UserInfo and link.type or c2.LinkType.JumpToMessage
+        copy.link = { type = kind, value = link.value }
+    end
+    return copy
+end
+
+-- The "Replying to" line of the original message, the quote decrypted. Empty if
+-- the message is no reply or the line cannot be read.
+local function replyLine(msg, list)
+    local line = {}
+    pcall(function()
+        local reply = c2.MessageElementFlag.RepliedMessage or (1 << 32)
+        local elements = msg:elements()
+        for index = 1, #elements do
+            local element = elements[index]
+            if element.flags & reply ~= 0 then
+                line[#line + 1] = (list and quoted(element, list)) or rebuilt(element)
+            end
+        end
+    end)
+    return line
+end
+
 -- Plugins can't edit a shown message, so build a readable copy and swap it in.
--- Badges are lost: the 2.5.5 plugin API can't copy them.
-local function readableCopy(msg, plain)
+-- Badges are lost: stable plugins can't copy them.
+local function readableCopy(msg, plain, channelName)
     local name = msg.display_name
     if name == "" then
         name = msg.login_name
@@ -146,7 +268,8 @@ local function readableCopy(msg, plain)
         flags = flags | c2.MessageFlag.Highlighted
         highlight = toArgb(M.highlightColor)
     end
-    local elements = {
+    local elements = replyLine(msg, storage.readingKeys(channelName))
+    for _, element in ipairs({
         { type = "timestamp", time = time },
         { type = "twitch-moderation" },
         { type = "text", text = "🔒" },
@@ -157,11 +280,13 @@ local function readableCopy(msg, plain)
             fallback_color = "text",
             user_color = color,
         },
-    }
+    }) do
+        elements[#elements + 1] = element
+    end
     for _, element in ipairs(textElements(plain)) do
         elements[#elements + 1] = element
     end
-    return c2.Message.new({
+    local copy = c2.Message.new({
         id = msg.id,
         flags = flags,
         login_name = msg.login_name,
@@ -171,10 +296,20 @@ local function readableCopy(msg, plain)
         username_color = msg.username_color,
         server_received_time = time,
         highlight_color = highlight,
-        message_text = plain,
+        -- Chatterino quotes this in "Replying to", so the lock is part of it
+        message_text = MARK .. plain,
         search_text = msg.login_name .. ": " .. plain,
         elements = elements,
     })
+    -- an element with a link only takes a tooltip after it was made
+    for index, element in ipairs(elements) do
+        if element.preview then
+            pcall(function() -- without it the link still works
+                copy:elements()[index].tooltip = element.preview
+            end)
+        end
+    end
+    return copy
 end
 
 -- Every message on screen is looked at each time, so an encrypted message that
@@ -198,7 +333,7 @@ local function lookUp(text, list, budget)
 end
 
 -- kept so /decrypt off can put the encrypted messages back
-local function keepOriginal(name, msg)
+local function keepOriginal(name, msg, plain)
     local kept = originals[name]
     if not kept then
         kept = { byId = {}, ids = {}, first = 1, last = 0 }
@@ -214,7 +349,7 @@ local function keepOriginal(name, msg)
             kept.first = kept.first + 1
         end
     end
-    kept.byId[msg.id] = msg
+    kept.byId[msg.id] = { msg = msg, plain = plain, extras = extras(plain) }
 end
 
 function M.restore(channel)
@@ -224,7 +359,7 @@ function M.restore(channel)
         return
     end
     for _, msg in ipairs(channel:message_snapshot(M.MAX_LIMIT)) do
-        local original = kept.byId[msg.id]
+        local original = kept.byId[msg.id] and kept.byId[msg.id].msg
         if original and msg.message_text ~= original.message_text then
             local ok, err = pcall(channel.replace_message, channel, msg, original)
             if ok then
@@ -239,6 +374,39 @@ function M.restore(channel)
     deepDone[name] = nil
 end
 
+-- Builds decrypted messages again when more is known about their words (link
+-- previews, name colors). Returns false if some are left for the next check.
+local function refresh(channel)
+    local name = channel:get_name()
+    local kept = originals[name]
+    if not kept then
+        return true
+    end
+    local done = 0
+    for _, msg in ipairs(channel:message_snapshot(M.limit)) do
+        local entry = kept.byId[msg.id]
+        if entry and msg.message_text == MARK .. entry.plain then
+            local now = extras(entry.plain)
+            if now ~= entry.extras then
+                if done == BUDGET then
+                    return false
+                end
+                done = done + 1
+                local ok, err = pcall(function()
+                    channel:replace_message(msg, readableCopy(entry.msg, entry.plain, name))
+                end)
+                if ok then
+                    entry.extras = now
+                else
+                    M.lastError = "update failed: " .. tostring(err)
+                    c2.log(c2.LogLevel.Warning, M.lastError)
+                end
+            end
+        end
+    end
+    return true
+end
+
 -- Looks at the newest messages, or with deep at everything up to the limit.
 -- Returns how many it replaced, how many it could not read, and false if it
 -- ran out of budget before it was through.
@@ -246,6 +414,7 @@ function M.scan(channel, list, deep)
     local replaced, unreadable = 0, 0
     local budget = { left = BUDGET }
     local messages = channel:message_snapshot(deep and M.limit or M.recentCount())
+    mentions.learn(messages)
     for index = #messages, 1, -1 do -- newest first
         local msg = messages[index]
         local id = msg.id
@@ -265,19 +434,19 @@ function M.scan(channel, list, deep)
                 end
                 decrypted[id] = true
                 local ok, err = pcall(function()
-                    channel:replace_message(msg, readableCopy(msg, plain))
+                    channel:replace_message(msg, readableCopy(msg, plain, channel:get_name()))
                     local now = channel:find_message_by_id(id)
-                    assert(now and now.message_text == plain, "the channel kept the old message")
+                    assert(now and now.message_text == MARK .. plain, "the channel kept the old message")
                 end)
                 if ok then
-                    keepOriginal(channel:get_name(), msg)
+                    keepOriginal(channel:get_name(), msg, plain)
                     failed[id] = nil
                     replaced = replaced + 1
                 else
                     M.lastError = "replace failed: " .. tostring(err)
                     if not failed[id] then
                         -- still show the text, once
-                        channel:add_system_message("🔒 " .. msg.login_name .. ": " .. plain)
+                        notice(channel, "🔒 " .. msg.login_name .. ": " .. plain)
                         c2.log(c2.LogLevel.Warning, M.lastError)
                     end
                     failed[id] = tostring(err)
@@ -306,6 +475,13 @@ local function checkChannels()
             else
                 M.lastError = name .. ": " .. tostring(err)
                 c2.log(c2.LogLevel.Warning, "scan failed:", err)
+            end
+            local version = previews.version + mentions.version
+            if shownVersion[name] ~= version then
+                local fine, all = pcall(refresh, channel)
+                if not fine or all then
+                    shownVersion[name] = version
+                end
             end
         end
     end

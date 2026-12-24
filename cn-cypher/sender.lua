@@ -19,7 +19,7 @@ local function makeIV(key, plain, channel)
     local last = channel:last_message()
     local seed = string.pack("<i8i8", counter, math.random(0))
         .. tostring({})
-        .. (last and (last.id .. tostring(last.server_received_time)) or "")
+        .. (last and (last.id .. tostring((last.timestamp or last.server_received_time))) or "")
     return crypto.blake2b256(key .. seed .. plain):sub(1, 16)
 end
 
@@ -93,8 +93,7 @@ local function sendParts(channel, parts, key)
         -- without a key the parts go out as they are
         texts[i] = key and crypto.encode(part, key, makeIV(key, part, channel)) or part
     end
-    channel:send_message(texts[1])
-    sending = true
+    sending = #texts > 1
     for i = 2, #texts do
         c2.later(function()
             if i == #texts then
@@ -108,25 +107,28 @@ local function sendParts(channel, parts, key)
             end
         end, (i - 1) * PART_DELAY_MS)
     end
+    return texts[1]
 end
+
+-- Both return the message for the command to hand back to Chatterino, which
+-- sends it, as a reply if the user was replying.
 
 -- one encrypted message
-function M.send(channel, plain, key)
-    channel:send_message(crypto.encode(plain, key, makeIV(key, plain, channel)))
+function M.encrypt(channel, plain, key)
+    return crypto.encode(plain, key, makeIV(key, plain, channel))
 end
 
--- A long text in parts, encrypted if there is a key. Returns why nothing was
--- sent, or nil.
+-- A long text in parts, encrypted if there is a key. The parts after the first
+-- are sent from here. Returns the first part, or nil and why nothing is sent.
 function M.sendLong(channel, text, key)
     if sending then
-        return "still sending the last long message, try again in a few seconds"
+        return nil, "still sending the last long message, try again in a few seconds"
     end
     local parts = splitMessage(text)
     if not parts then
-        return "message too long even for " .. M.maxParts .. " parts, nothing sent"
+        return nil, "message too long even for " .. M.maxParts .. " parts, nothing sent"
     end
-    sendParts(channel, parts, key)
-    return nil
+    return sendParts(channel, parts, key)
 end
 
 return M

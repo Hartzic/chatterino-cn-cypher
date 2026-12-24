@@ -4,7 +4,7 @@
   "authors": ["Hartzic, Claude"],
   "homepage": "https://github.com/Hartzic/chatterino-cn-cypher",
   "tags": ["encryption"],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
-  "permissions": [{ "type": "FilesystemRead" }, { "type": "FilesystemWrite" }]
+  "permissions": [{ "type": "FilesystemRead" }, { "type": "FilesystemWrite" }, { "type": "Network" }]
 }

@@ -3,7 +3,7 @@ local crypto = require("crypto")
 
 local M = {}
 
-M.PLACEHOLDER = "PUT-YOUR-PASSWORD-HERE" -- never used as a password
+M.PLACEHOLDER = "PUT-YOUR-PASSWORD-HERE" -- older builds put this in a new file
 local PASSWORD_FILE = "password.txt"
 local CHANNEL_FILE = "channel-passwords.txt" -- one "channel<TAB>password" per line
 local HISTORY_FILE = "password-history.txt" -- "ms<TAB>channel or *<TAB>password"
@@ -35,19 +35,76 @@ function M.write(name, lines)
     return true
 end
 
--- the first line, or nil
+local SETTINGS_FILE = "settings.txt" -- one "name=value" per line
+local SETTINGS = { "limit", "split", "split-max", "highlight-rgba" }
+
+local function settingLines()
+    local lines = {}
+    local text = (M.read(SETTINGS_FILE) or ""):gsub("^\239\187\191", "")
+    for line in text:gmatch("[^\r\n]+") do
+        lines[#lines + 1] = line
+    end
+    return lines
+end
+
+-- the name and value of a line, or nil for a line that is neither
+local function parse(line)
+    return line:match("^[ \t]*([%w%-]+)[ \t]*=[ \t]*(.-)[ \t]*$")
+end
+
+-- the value, or nil. A bad line only loses its own setting
 function M.readSetting(name)
-    return (M.read(name) or ""):match("[^\r\n]+")
+    local found
+    for _, line in ipairs(settingLines()) do
+        local key, value = parse(line)
+        if key == name and value ~= "" then
+            found = value
+        end
+    end
+    return found
 end
 
+-- reads the file again first, so other lines edited by hand stay
 function M.writeSetting(name, value)
-    return M.write(name, { tostring(value) })
+    local lines, placed = {}, false
+    for _, line in ipairs(settingLines()) do
+        if parse(line) ~= name then
+            lines[#lines + 1] = line
+        elseif not placed then
+            lines[#lines + 1] = name .. "=" .. tostring(value)
+            placed = true
+        end
+    end
+    if not placed then
+        lines[#lines + 1] = name .. "=" .. tostring(value)
+    end
+    return M.write(SETTINGS_FILE, lines)
 end
 
--- Creates password.txt if it is missing. An existing file is left alone.
+-- Older builds kept one file per setting. Their values are carried over once,
+-- while there is no settings.txt. The old files are left alone.
+function M.moveOldSettings()
+    if M.read(SETTINGS_FILE) then
+        return
+    end
+    local lines = {}
+    for _, name in ipairs(SETTINGS) do
+        local value = (M.read(name .. ".txt") or ""):match("[^\r\n]+")
+        if value then
+            lines[#lines + 1] = name .. "=" .. value
+        end
+    end
+    if #lines > 0 then
+        M.write(SETTINGS_FILE, lines)
+    end
+end
+
+-- Creates an empty password.txt if it is missing. A file that only holds the
+-- old placeholder is emptied, any other one is left alone.
 function M.createPasswordFile()
-    if not M.read(PASSWORD_FILE) then
-        M.write(PASSWORD_FILE, { M.PLACEHOLDER })
+    local text = M.read(PASSWORD_FILE)
+    if not text or text:gsub("^\239\187\191", ""):gsub("[\r\n]+$", "") == M.PLACEHOLDER then
+        M.write(PASSWORD_FILE, {})
     end
 end
 
@@ -107,7 +164,7 @@ end
 local function now(channel)
     local ms = 0
     for _, msg in ipairs(channel:message_snapshot(50)) do
-        ms = math.max(ms, math.floor(msg.server_received_time or 0))
+        ms = math.max(ms, math.floor(msg.timestamp or msg.server_received_time or 0))
     end
     return ms
 end
