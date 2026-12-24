@@ -25,7 +25,7 @@ unzip `cn-cyper.zip` into Chatterino's `Plugins` folder
 
 In Chatterino's settings → go to Plugins → Enable plugins → enable `🇨🇳-cypher`
 
-## Nightly version (reccomended)
+## Nightly version (recomended)
 >[!IMPORTANT]
 > Requires [Chatterino Nightly](https://github.com/chatterino/chatterino2#nightly-build) or a fork based on it 
 
