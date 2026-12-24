@@ -1,4 +1,4 @@
--- The preview that a click on the 🛈 after a link puts into the chat. Only you
+-- The preview that a click on the symbol after a link puts into the chat. Only you
 -- see it. Plugins can't remove a message, so closing swaps in an empty one.
 local crypto = require("crypto")
 local notice = require("notice")
@@ -11,6 +11,10 @@ M.COMMAND = "/cypher-preview"
 local urls = {} -- short code -> url, so the click carries no address
 local open -- the one card on screen: { channel, id, code }
 local made = 0
+
+-- The symbol to click. Lua's first config line is the folder separator, "\\" only
+-- on Windows. macOS and Linux share "/" and get the symbol more fonts have.
+M.SYMBOL = (package.config or ""):sub(1, 1) == "\\" and "🛈" or "ⓘ"
 local NEAR = 10 -- within this many newest messages the card counts as in view
 
 local FULL_WIDTH = 300 -- what "large" shows, about
@@ -42,7 +46,7 @@ function M.factor(size)
     return nil
 end
 
--- what a click on the 🛈 runs. The message id is part of the code, so the same
+-- what a click on the symbol runs. The message id is part of the code, so the same
 -- link posted twice gives two different buttons
 function M.command(url, messageId)
     local code = crypto.blake2b256(messageId .. "\0" .. url):sub(1, 6):gsub(".", function(c)
@@ -128,7 +132,7 @@ function M.run(ctx)
         and inView(ctx.channel, open.id)
     M.close()
     if same then
-        return -- a second click on the same 🛈 closes it
+        return -- a second click on the same symbol closes it
     end
     made = made + 1
     local id = "cypher-preview-" .. made .. "-" .. code

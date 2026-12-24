@@ -201,7 +201,7 @@ local function textElements(plain, channelName, messageId)
             if not hover and previews.thumbnail(url) then
                 elements[#elements + 1] = {
                     type = "text",
-                    text = "🛈",
+                    text = card.SYMBOL,
                     color = "system",
                     link = { type = c2.LinkType.UserAction, value = card.command(url, messageId) },
                     preview = "Show preview",

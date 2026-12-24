@@ -475,7 +475,7 @@ local function setPreviewMode(ctx)
     card.close()
     previews.version = previews.version + 1 -- decrypted messages are built again
     if mode == "click" then
-        say(ctx, "click mode: hover a link for its details, click 🛈 for the picture" .. notSaved(saved))
+        say(ctx, "click mode: hover a link for its details, click " .. card.SYMBOL .. " for the picture" .. notSaved(saved))
         return
     end
     say(ctx, "hover mode: hover a link for Chatterino's own preview" .. notSaved(saved))
@@ -486,13 +486,13 @@ end
 local function setPreviewSize(ctx)
     local size = ctx.words[2]
     if not card.factor(size) then
-        say(ctx, "the 🛈 picture is " .. card.size .. ". Change it with /preview size <mini / small / medium / large / extra-large> or a width from "
+        say(ctx, "the " .. card.SYMBOL .. " picture is " .. card.size .. ". Change it with /preview size <mini / small / medium / large / extra-large> or a width from "
             .. card.MIN_WIDTH .. " to " .. card.MAX_WIDTH)
         return
     end
     card.size = size
     local saved = storage.writeSetting("preview-size", size)
-    say(ctx, "the 🛈 picture is now " .. size .. notSaved(saved))
+    say(ctx, "the " .. card.SYMBOL .. " picture is now " .. size .. notSaved(saved))
 end
 
 -- command, word after it (or nil), inputs, what it does, function.
@@ -512,8 +512,8 @@ COMMANDS = {
     { "/pw-generate", nil, PW_GENERATE_INPUTS, "show a new random password", generatePassword },
     { "/pw-history-clear", nil, "", "delete saved old passwords", clearHistory },
     { "/split", nil, "<on / off / message> or max <number 1-" .. sender.PARTS_CAP .. ">", "split a long message into multiple parts: Encrypted messages sent with /e are split automatically. To split an unencrypted message use /split <message>", setSplit },
-    { "/preview", "mode", "<click / hover>", "click: 🛈 shows the picture. hover: Chatterino's own preview, which uses the AutoMod tab", setPreviewMode },
-    { "/preview", "size", "<mini / small / medium / large / extra-large / number>", "size of the picture that 🛈 shows", setPreviewSize },
+    { "/preview", "mode", "<click / hover>", "click: " .. card.SYMBOL .. " shows the picture. hover: Chatterino's own preview, which uses the AutoMod tab", setPreviewMode },
+    { "/preview", "size", "<mini / small / medium / large / extra-large / number>", "size of the picture that " .. card.SYMBOL .. " shows", setPreviewSize },
     { "/highlight-color", nil, "<#RRGGBBAA>, reset", "color for messages that name you", setHighlightColor },
     { "/help", nil, "cn-cypher", nil, help },
     { "/debug", "status", "", "version, settings and last error", debugStatus },
@@ -561,10 +561,10 @@ local function addPreviewMenu(menu, channel)
         end)
     end
     local mode = reader.previewMode
-    choose("Click (🛈)", mode == "click", setPreviewMode, "/preview mode", "click")
+    choose("Click (" .. card.SYMBOL .. ")", mode == "click", setPreviewMode, "/preview mode", "click")
     choose("Hover (uses AutoMod)", mode == "hover", setPreviewMode, "/preview mode", "hover")
     if mode == "hover" then
-        return -- the size is only for the 🛈 picture
+        return -- the size is only for the preview picture
     end
     preview:add_separator()
     local custom = true
@@ -603,7 +603,7 @@ end
 
 function M.register()
     addMenu()
-    -- run by a click on 🛈, not meant to be typed
+    -- run by a click on the preview symbol, not meant to be typed
     c2.register_command(card.COMMAND, card.run)
     local names, functions = {}, {} -- command -> function, or second word -> function
     for _, command in ipairs(COMMANDS) do

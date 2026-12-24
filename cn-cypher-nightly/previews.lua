@@ -1,6 +1,6 @@
 -- Link details for decrypted messages. The text and picture address come from
 -- the service Chatterino uses; the text becomes the link's tooltip and the
--- picture is what 🛈 shows. Links in decrypted messages are sent to that service.
+-- picture is what the preview symbol shows. Links in decrypted messages are sent to that service.
 local M = {}
 
 local RESOLVER = "https://braize.pajlada.com/chatterino/link_resolver/"
