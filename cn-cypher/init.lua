@@ -7,7 +7,7 @@ local reader = require("reader")
 local sender = require("sender")
 local commands = require("commands")
 
-commands.VERSION = "1.1.0"
+commands.VERSION = "1.1.1"
 
 local function loadSettings()
     local limit = math.tointeger(tonumber((storage.readSetting("limit") or ""):match("%d+")))

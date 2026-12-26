@@ -17,6 +17,7 @@ local ASCII_SPACE = "[ \t\r\n]"
 local RECENT = 1000 -- looked at 3 times a second; older messages are done once
 local BUDGET = 100 -- decryptions per check, so a long history doesn't freeze Chatterino
 local MARK = "🔒 " -- sent inside the text by older versions, hidden when reading
+M.MARK = MARK
 
 M.DEFAULT_LIMIT = 1000 -- also covers messages filled in after a reconnect
 M.MAX_LIMIT = 100000 -- Chatterino's own scrollback maximum
@@ -255,7 +256,8 @@ local function quoted(element, list)
 end
 
 -- The original reply line, time, moderation buttons, badges and name, with the
--- lock put before the name. nil if the message has no name element.
+-- lock put before the name, and the reply buttons that come after the text.
+-- nil if the message has no name element.
 local function headElements(msg, list)
     if not msg.elements then
         return nil
@@ -263,23 +265,49 @@ local function headElements(msg, list)
     local flag = c2.MessageElementFlag
     local reply = flag.RepliedMessage or (1 << 32)
     local replyButton = flag.ReplyButton or (1 << 33)
-    local head = {}
+    local head, buttons, named = {}, {}, false
     local elements = msg:elements()
     for index = 1, #elements do
         local element = elements[index]
         local flags = element.flags
         if flags & reply ~= 0 then
             head[#head + 1] = list and quoted(element, list) or element
-        elseif flags & replyButton == 0 then
+        elseif flags & replyButton ~= 0 then
+            -- Chatterino shows or hides it itself ("Show message reply button")
+            buttons[#buttons + 1] = element
+        elseif not named then
             if flags & flag.Username ~= 0 then
                 head[#head + 1] = { type = "text", text = "🔒" }
-                head[#head + 1] = element
-                return head
+                named = true
             end
             head[#head + 1] = element
         end
     end
-    return nil
+    if not named then
+        return nil
+    end
+    return head, buttons
+end
+
+-- A copy of the message with other elements. Unlike a new message it keeps the
+-- reply thread, which the thread button needs. nil if Chatterino can't do that.
+local function cloned(msg, fields, elements)
+    local ok, copy = pcall(function()
+        local copy = msg:clone()
+        local list = copy:elements()
+        while #list > 0 do
+            list:erase(#list)
+        end
+        for _, element in ipairs(elements) do
+            copy:append_element(element)
+        end
+        copy.flags = fields.flags
+        copy.highlight_color = fields.highlight_color
+        copy.message_text = fields.message_text
+        copy.search_text = fields.search_text
+        return copy
+    end)
+    return ok and copy or nil
 end
 
 -- Plugins can't edit a shown message, so build a readable copy and swap it in.
@@ -298,7 +326,8 @@ local function readableCopy(msg, plain, channelName)
         flags = flags | c2.MessageFlag.Highlighted
         highlight = toArgb(M.highlightColor)
     end
-    local elements = headElements(msg, storage.readingKeys(channelName)) or {
+    local head, buttons = headElements(msg, storage.readingKeys(channelName))
+    local elements = head or {
         { type = "timestamp", time = time },
         { type = "twitch-moderation" },
         { type = "text", text = "🔒" },
@@ -315,7 +344,10 @@ local function readableCopy(msg, plain, channelName)
     for _, element in ipairs(words) do
         elements[#elements + 1] = element
     end
-    local copy = c2.Message.new({
+    for _, button in ipairs(buttons or {}) do
+        elements[#elements + 1] = button
+    end
+    local fields = {
         id = msg.id,
         flags = flags,
         login_name = msg.login_name,
@@ -330,7 +362,8 @@ local function readableCopy(msg, plain, channelName)
         message_text = MARK .. plain,
         search_text = msg.login_name .. ": " .. plain,
         elements = elements,
-    })
+    }
+    local copy = head and cloned(msg, fields, elements) or c2.Message.new(fields)
     -- an element with a link only takes a tooltip after it was made
     for index, element in ipairs(elements) do
         if type(element) == "table" and element.preview then

@@ -9,12 +9,15 @@ local sender = require("sender")
 local generator = require("generator")
 local card = require("card")
 local native = require("native")
+local translate = require("translate")
 
 local M = {}
 
 local function say(ctx, text)
     notice(ctx.channel, text)
 end
+
+local usage -- "Usage: /pw <password>", taken from COMMANDS further down
 
 local function sayNoPassword(ctx)
     say(ctx, "set a password first")
@@ -46,7 +49,7 @@ end
 local function send(ctx)
     local plain = rest(ctx)
     if plain == "" then
-        notice(ctx.channel, "usage: /e <message>")
+        notice(ctx.channel, usage("/e"))
         return
     end
     local key = storage.writingKey(channelName(ctx))
@@ -89,7 +92,7 @@ local function setMaxParts(ctx, value)
     local n = wholeNumber(value, 1, sender.PARTS_CAP)
     if not n then
         say(ctx, "long messages are split into up to " .. sender.maxParts
-            .. " parts. Change it with /split max <number 1-" .. sender.PARTS_CAP .. ">")
+            .. " parts. Usage: /split max <number 1-" .. sender.PARTS_CAP .. ">")
         return
     end
     sender.maxParts = n
@@ -133,7 +136,7 @@ end
 local function setLimit(ctx)
     local n = wholeNumber(ctx.words[2], 1, reader.MAX_LIMIT)
     if not n then
-        say(ctx, "decrypting the newest " .. reader.limit .. " messages. Change it with /decrypt limit <number 1-" .. reader.MAX_LIMIT .. ">")
+        say(ctx, "decrypting the newest " .. reader.limit .. " messages. " .. usage("/decrypt", "limit"))
         return
     end
     reader.setLimit(n)
@@ -164,7 +167,7 @@ local function setHighlightColor(ctx)
         value = reader.DEFAULT_HIGHLIGHT
     end
     if not M.isColor(value) then
-        say(ctx, "highlight color is " .. reader.highlightColor .. ". Change it with /highlight-color <#RRGGBBAA>, reset")
+        say(ctx, "highlight color is " .. reader.highlightColor .. ". " .. usage("/highlight-color"))
         return
     end
     reader.highlightColor = value
@@ -192,7 +195,7 @@ end
 local function setPassword(ctx)
     local password = rest(ctx)
     if password == "" then
-        say(ctx, "usage: /pw <new password>")
+        say(ctx, usage("/pw"))
         return
     end
     if password == storage.PLACEHOLDER then
@@ -213,7 +216,7 @@ end
 local function setChannelPassword(ctx)
     local password = rest(ctx)
     if password == "" then
-        say(ctx, "usage: /pwc <password>")
+        say(ctx, usage("/pwc"))
         return
     end
     if password == storage.PLACEHOLDER then
@@ -260,7 +263,7 @@ local function clearHistory(ctx)
     say(ctx, "old passwords deleted. Messages already decrypted stay readable")
 end
 
-local PW_GENERATE_INPUTS = "<length " .. generator.MIN_LENGTH .. "-" .. generator.MAX_LENGTH .. "> symbols"
+local PW_GENERATE_INPUTS = "[length " .. generator.MIN_LENGTH .. "-" .. generator.MAX_LENGTH .. "] [symbols]"
 
 -- only shows the password, /pw sets it
 local function generatePassword(ctx)
@@ -273,7 +276,7 @@ local function generatePassword(ctx)
         elseif word == "symbols" then
             symbols = true
         elseif word ~= "" then
-            say(ctx, "usage: /pw-generate " .. PW_GENERATE_INPUTS)
+            say(ctx, usage("/pw-generate"))
             return
         end
     end
@@ -413,10 +416,19 @@ local function usageOf(command)
     return text
 end
 
+usage = function(name, word)
+    for _, command in ipairs(COMMANDS) do
+        if command[1] == name and command[2] == word then
+            return "Usage: " .. usageOf(command)
+        end
+    end
+end
+
 local function listCommands(channel, name)
     for _, command in ipairs(COMMANDS) do
         if command[4] and (not name or command[1] == name) then
-            notice(channel, usageOf(command) .. " - " .. command[4])
+            notice(channel, "Usage: " .. usageOf(command) .. ". "
+                .. command[4]:sub(1, 1):upper() .. command[4]:sub(2))
         end
     end
 end
@@ -440,7 +452,7 @@ end
 local function addEmoteChannel(ctx)
     local login = loginFrom(ctx)
     if not login then
-        say(ctx, "usage: /emote-channel add <streamer>")
+        say(ctx, usage("/emote-channel", "add"))
     elseif emotes.addChannel(login) then
         say(ctx, "sub emotes of " .. login .. " are now used in every chat")
     else
@@ -451,7 +463,7 @@ end
 local function removeEmoteChannel(ctx)
     local login = loginFrom(ctx)
     if not login then
-        say(ctx, "usage: /emote-channel remove <streamer>")
+        say(ctx, usage("/emote-channel", "remove"))
     elseif emotes.removeChannel(login) then
         say(ctx, "removed " .. login .. ". Its emotes stay until you restart Chatterino")
     else
@@ -467,7 +479,7 @@ end
 local function setPreviewMode(ctx)
     local mode = ctx.words[2]
     if mode ~= "click" and mode ~= "hover" then
-        say(ctx, "link previews are in " .. reader.previewMode .. " mode. Change it with /preview mode <click / hover>")
+        say(ctx, "link previews are in " .. reader.previewMode .. " mode. " .. usage("/preview", "mode"))
         return
     end
     reader.previewMode = mode
@@ -486,13 +498,24 @@ end
 local function setPreviewSize(ctx)
     local size = ctx.words[2]
     if not card.factor(size) then
-        say(ctx, "the " .. card.SYMBOL .. " picture is " .. card.size .. ". Change it with /preview size <mini / small / medium / large / extra-large> or a width from "
-            .. card.MIN_WIDTH .. " to " .. card.MAX_WIDTH)
+        say(ctx, "the " .. card.SYMBOL .. " picture is " .. card.size .. ". " .. usage("/preview", "size")
+            .. ". A number is a width from " .. card.MIN_WIDTH .. " to " .. card.MAX_WIDTH)
         return
     end
     card.size = size
     local saved = storage.writeSetting("preview-size", size)
     say(ctx, "the " .. card.SYMBOL .. " picture is now " .. size .. notSaved(saved))
+end
+
+local function setTranslateLanguage(ctx)
+    local code = translate.languageFrom(ctx.words[2])
+    if not code then
+        say(ctx, "messages are translated into \"" .. translate.language .. "\". " .. usage("/translate", "lang"))
+        return
+    end
+    translate.language = code
+    local saved = storage.writeSetting("translate-lang", code)
+    say(ctx, "messages are now translated into \"" .. code .. "\"" .. notSaved(saved))
 end
 
 -- command, word after it (or nil), inputs, what it does, function.
@@ -501,7 +524,7 @@ COMMANDS = {
     { "/e", nil, "<message>", "send an encrypted message", send },
     { "/decrypt", "on", "", "decrypt messages in this channel", watch },
     { "/decrypt", "off", "", "stop, and show the encrypted messages again", unwatch },
-    { "/decrypt", "limit", "<number 1-" .. reader.MAX_LIMIT .. ">", "how many of the newest messages to decrypt", setLimit },
+    { "/decrypt", "limit", "[number 1-" .. reader.MAX_LIMIT .. "]", "how many of the newest messages to decrypt", setLimit },
     { "/emote-channel", "add", "<streamer>", "use a streamer's sub emotes in every chat", addEmoteChannel },
     { "/emote-channel", "remove", "<streamer>", "take a streamer off that list", removeEmoteChannel },
     { "/emote-channel", "list", "", "show the added streamers", listEmoteChannels },
@@ -511,10 +534,11 @@ COMMANDS = {
     { "/pwc-remove", nil, "", "write with the main password here again", removeChannelPassword },
     { "/pw-generate", nil, PW_GENERATE_INPUTS, "show a new random password", generatePassword },
     { "/pw-history-clear", nil, "", "delete saved old passwords", clearHistory },
-    { "/split", nil, "<on / off / message> or max <number 1-" .. sender.PARTS_CAP .. ">", "split a long message into multiple parts: Encrypted messages sent with /e are split automatically. To split an unencrypted message use /split <message>", setSplit },
-    { "/preview", "mode", "<click / hover>", "click: " .. card.SYMBOL .. " shows the picture. hover: Chatterino's own preview, which uses the AutoMod tab", setPreviewMode },
-    { "/preview", "size", "<mini / small / medium / large / extra-large / number>", "size of the picture that " .. card.SYMBOL .. " shows", setPreviewSize },
-    { "/highlight-color", nil, "<#RRGGBBAA>, reset", "color for messages that name you", setHighlightColor },
+    { "/split", nil, "[on | off | max [number 1-" .. sender.PARTS_CAP .. "] | message]", "split a long message into multiple parts: Encrypted messages sent with /e are split automatically. To split an unencrypted message use /split <message>", setSplit },
+    { "/preview", "mode", "[click | hover]", "click: " .. card.SYMBOL .. " shows the picture. hover: Chatterino's own preview, which uses the AutoMod tab", setPreviewMode },
+    { "/preview", "size", "[mini | small | medium | large | extra-large | number]", "size of the picture that " .. card.SYMBOL .. " shows", setPreviewSize },
+    { "/translate", "lang", "[code]", "language that right-click Translate gives, like en or de", setTranslateLanguage },
+    { "/highlight-color", nil, "[#RRGGBBAA | reset]", "color for messages that name you", setHighlightColor },
     { "/help", nil, "cn-cypher", nil, help },
     { "/debug", "status", "", "version, settings and last error", debugStatus },
     { "/debug", "selftest", "", "check the encryption code", debugTest },
@@ -579,6 +603,28 @@ local function addPreviewMenu(menu, channel)
     end
 end
 
+-- for the clicked message; the label says where its text goes
+local function addTranslate(menu, channel, msg)
+    if not translate.available() or not msg or msg.login_name == "" then
+        return
+    end
+    local text = msg.message_text
+    local decrypted = text:sub(1, #reader.MARK) == reader.MARK
+    if decrypted then
+        text = text:sub(#reader.MARK + 1)
+    elseif reader.encryptedText(msg) then
+        return -- still encrypted, there is nothing readable to translate
+    end
+    if not text:find("%S") then
+        return
+    end
+    local author = msg.display_name ~= "" and msg.display_name or msg.login_name
+    menu:add_action("Translate (MyMemory)",
+        function()
+            translate.run(channel, author, text)
+        end)
+end
+
 -- the switch in the menu that opens when a message is right-clicked
 local function addMenu()
     if not c2.windows then
@@ -591,6 +637,7 @@ local function addMenu()
         end
         local on = reader.isWatched(channel:get_name())
         args.menu:add_separator()
+        addTranslate(args.menu, channel, args.message)
         if on then
             addPreviewMenu(args.menu, channel)
         end

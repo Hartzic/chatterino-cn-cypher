@@ -7,8 +7,9 @@ local reader = require("reader")
 local sender = require("sender")
 local commands = require("commands")
 local card = require("card")
+local translate = require("translate")
 
-commands.VERSION = "1.1.1"
+commands.VERSION = "1.2.0"
 
 local function loadSettings()
     local limit = math.tointeger(tonumber((storage.readSetting("limit") or ""):match("%d+")))
@@ -38,4 +39,5 @@ storage.createPasswordFile()
 storage.moveOldSettings()
 reader.load()
 loadSettings()
+translate.load()
 reader.start()

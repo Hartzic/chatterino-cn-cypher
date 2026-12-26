@@ -13,6 +13,8 @@ local function say(ctx, text)
     notice(ctx.channel, text)
 end
 
+local usage -- "Usage: /pw <password>", taken from COMMANDS further down
+
 local function sayNoPassword(ctx)
     say(ctx, "set a password first")
 end
@@ -43,7 +45,7 @@ end
 local function send(ctx)
     local plain = rest(ctx)
     if plain == "" then
-        notice(ctx.channel, "usage: /e <message>")
+        notice(ctx.channel, usage("/e"))
         return
     end
     local key = storage.writingKey(channelName(ctx))
@@ -86,7 +88,7 @@ local function setMaxParts(ctx, value)
     local n = wholeNumber(value, 1, sender.PARTS_CAP)
     if not n then
         say(ctx, "long messages are split into up to " .. sender.maxParts
-            .. " parts. Change it with /split max <number 1-" .. sender.PARTS_CAP .. ">")
+            .. " parts. Usage: /split max <number 1-" .. sender.PARTS_CAP .. ">")
         return
     end
     sender.maxParts = n
@@ -130,7 +132,7 @@ end
 local function setLimit(ctx)
     local n = wholeNumber(ctx.words[2], 1, reader.MAX_LIMIT)
     if not n then
-        say(ctx, "decrypting the newest " .. reader.limit .. " messages. Change it with /decrypt limit <number 1-" .. reader.MAX_LIMIT .. ">")
+        say(ctx, "decrypting the newest " .. reader.limit .. " messages. " .. usage("/decrypt", "limit"))
         return
     end
     reader.setLimit(n)
@@ -161,7 +163,7 @@ local function setHighlightColor(ctx)
         value = reader.DEFAULT_HIGHLIGHT
     end
     if not M.isColor(value) then
-        say(ctx, "highlight color is " .. reader.highlightColor .. ". Change it with /highlight-color <#RRGGBBAA>, reset")
+        say(ctx, "highlight color is " .. reader.highlightColor .. ". " .. usage("/highlight-color"))
         return
     end
     reader.highlightColor = value
@@ -189,7 +191,7 @@ end
 local function setPassword(ctx)
     local password = rest(ctx)
     if password == "" then
-        say(ctx, "usage: /pw <new password>")
+        say(ctx, usage("/pw"))
         return
     end
     if password == storage.PLACEHOLDER then
@@ -210,7 +212,7 @@ end
 local function setChannelPassword(ctx)
     local password = rest(ctx)
     if password == "" then
-        say(ctx, "usage: /pwc <password>")
+        say(ctx, usage("/pwc"))
         return
     end
     if password == storage.PLACEHOLDER then
@@ -257,7 +259,7 @@ local function clearHistory(ctx)
     say(ctx, "old passwords deleted. Messages already decrypted stay readable")
 end
 
-local PW_GENERATE_INPUTS = "<length " .. generator.MIN_LENGTH .. "-" .. generator.MAX_LENGTH .. "> symbols"
+local PW_GENERATE_INPUTS = "[length " .. generator.MIN_LENGTH .. "-" .. generator.MAX_LENGTH .. "] [symbols]"
 
 -- only shows the password, /pw sets it
 local function generatePassword(ctx)
@@ -270,7 +272,7 @@ local function generatePassword(ctx)
         elseif word == "symbols" then
             symbols = true
         elseif word ~= "" then
-            say(ctx, "usage: /pw-generate " .. PW_GENERATE_INPUTS)
+            say(ctx, usage("/pw-generate"))
             return
         end
     end
@@ -402,10 +404,19 @@ local function usageOf(command)
     return text
 end
 
+usage = function(name, word)
+    for _, command in ipairs(COMMANDS) do
+        if command[1] == name and command[2] == word then
+            return "Usage: " .. usageOf(command)
+        end
+    end
+end
+
 local function listCommands(channel, name)
     for _, command in ipairs(COMMANDS) do
         if command[4] and (not name or command[1] == name) then
-            notice(channel, usageOf(command) .. " - " .. command[4])
+            notice(channel, "Usage: " .. usageOf(command) .. ". "
+                .. command[4]:sub(1, 1):upper() .. command[4]:sub(2))
         end
     end
 end
@@ -426,15 +437,15 @@ COMMANDS = {
     { "/e", nil, "<message>", "send an encrypted message", send },
     { "/decrypt", "on", "", "decrypt messages in this channel", watch },
     { "/decrypt", "off", "", "stop, and show the encrypted messages again", unwatch },
-    { "/decrypt", "limit", "<number 1-" .. reader.MAX_LIMIT .. ">", "how many of the newest messages to decrypt", setLimit },
+    { "/decrypt", "limit", "[number 1-" .. reader.MAX_LIMIT .. "]", "how many of the newest messages to decrypt", setLimit },
     { "/enccheck", nil, "", "show your password code", check },
     { "/pw", nil, "<password>", "change your main (global) password. chat-passwords will override your main password in the specific chat", setPassword },
     { "/pwc", nil, "<password>", "use a different password in this chat", setChannelPassword },
     { "/pwc-remove", nil, "", "write with the main password here again", removeChannelPassword },
     { "/pw-generate", nil, PW_GENERATE_INPUTS, "show a new random password", generatePassword },
     { "/pw-history-clear", nil, "", "delete saved old passwords", clearHistory },
-    { "/split", nil, "<on / off / message> or max <number 1-" .. sender.PARTS_CAP .. ">", "split a long message into multiple parts: Encrypted messages sent with /e are split automatically. To split an unencrypted message use /split <message>", setSplit },
-    { "/highlight-color", nil, "<#RRGGBBAA>, reset", "color for messages that name you", setHighlightColor },
+    { "/split", nil, "[on | off | max [number 1-" .. sender.PARTS_CAP .. "] | message]", "split a long message into multiple parts: Encrypted messages sent with /e are split automatically. To split an unencrypted message use /split <message>", setSplit },
+    { "/highlight-color", nil, "[#RRGGBBAA | reset]", "color for messages that name you", setHighlightColor },
     { "/help", nil, "cn-cypher", nil, help },
     { "/debug", "status", "", "version, settings and last error", debugStatus },
     { "/debug", "selftest", "", "check the encryption code", debugTest },
